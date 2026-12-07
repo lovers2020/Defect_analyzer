@@ -4,13 +4,24 @@ import { workbookEndpoint, workbookLimit, workbookType } from "@/src/lib/workboo
 export function AdminPage() {
   const [authenticated, setAuthenticated] = useState(false);
   const [busy, setBusy] = useState(true);
+  const [localPreview, setLocalPreview] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
     fetch(`${workbookEndpoint}?session`, { signal: controller.signal, cache: "no-store" })
-      .then((response) => setAuthenticated(response.ok && Boolean(response.headers.get("content-type")?.includes("application/json"))))
+      .then(async (response) => {
+        const data = await response.json().catch(() => null);
+        if (controller.signal.aborted) return;
+        if (import.meta.env.DEV && !data) {
+          setLocalPreview(true);
+        } else if (response.ok && data?.ok) {
+          setAuthenticated(true);
+        } else if (response.status !== 401) {
+          setError(data?.error || "관리자 서버에 연결하지 못했습니다.");
+        }
+      })
       .catch(() => { if (!controller.signal.aborted) setError("서버에 연결하지 못했습니다."); })
       .finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
@@ -70,7 +81,12 @@ export function AdminPage() {
         <a className="design-button outline" href="/">대시보드</a>
       </div>
       <section className="design-panel p-6" aria-busy={busy}>
-        {authenticated ? (
+        {localPreview ? (
+          <div className="space-y-4">
+            <p>이 로컬 화면은 분석 미리보기입니다. 기본 파일 교체는 운영 관리자 페이지에서 할 수 있습니다.</p>
+            <a className="design-button primary" href="https://defect-analyzer.vercel.app/admin">운영 관리자 열기</a>
+          </div>
+        ) : authenticated ? (
           <form className="space-y-4" onSubmit={upload}>
             <p>새 파일은 대시보드의 기본 분석과 원본 다운로드에 사용됩니다. 사이트 방문자가 내려받을 수 있는 파일을 선택해 주세요.</p>
             <label className="grid gap-2">분석용 엑셀

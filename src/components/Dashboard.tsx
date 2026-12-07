@@ -69,8 +69,12 @@ export function Dashboard(props: Props) {
         {props.activeTab === "raw" ? <div role="tabpanel" id="raw-panel" aria-labelledby="raw-tab"><RawDataTable columns={props.columns} rows={props.rawRows} sheetName={props.sheetName || "원본 데이터"} query={props.rawQuery} onQuery={props.onRawQuery} /></div> : props.activeTab === "lot" ? <div role="tabpanel" id="lot-panel" aria-labelledby="lot-tab"><LotRateTable data={props.data} /></div> : props.activeTab === "family" ? <div role="tabpanel" id="family-panel" aria-labelledby="family-tab"><FamilyDetailView data={props.data} selectedFamily={props.detailFamily} onSelectFamily={props.onDetailFamily} completionAvailable={props.completionAvailable} /></div> : (
           <div role="tabpanel" id="analysis-panel" aria-labelledby="analysis-tab" className="analysis-content">
             <div className="metric-grid">
-              {[{ icon: File, title: "등록 건수", value: `${props.data.length.toLocaleString()}건`, note: "원본 데이터 행 기준" }, { icon: Database, title: "불량 수량", value: `${quantity.toLocaleString()}개`, note: "수량 합계 기준" }, { icon: CheckCircle2, title: "조치 완료율", value: rate, note: props.completionAvailable ? "조치 완료 날짜 기준" : "조치 정보 열이 없습니다." }].map(({ icon: Icon, title, value, note }) => (
-                <section className="design-panel metric-card" key={title}><div className="metric-icon"><Icon size={28} /></div><div><h2>{title}</h2><div className="metric-value">{value}{title === "조치 완료율" && rate === "—" && <span className="unavailable-badge">산출 불가</span>}</div><p>{note}</p></div></section>
+              {[{ icon: File, title: "등록 건수", value: `${props.data.length.toLocaleString()}건`, note: "원본 데이터 행 기준" }, { icon: Database, title: "불량 수량", value: `${quantity.toLocaleString()}개`, note: "수량 합계 기준" }, {
+                icon: CheckCircle2, title: "조치 완료율", value: rate,
+                detail: props.completionAvailable ? <span className="metric-detail">({completed.toLocaleString()}개)</span> : <span className="unavailable-badge">산출 불가</span>,
+                note: props.completionAvailable ? "완료율은 수량 기준" : "조치 정보 열이 없습니다.",
+              }].map(({ icon: Icon, title, value, note, detail }) => (
+                <section className="design-panel metric-card" key={title}><div className="metric-icon"><Icon size={28} /></div><div><h2>{title}</h2><div className="metric-value">{value}{detail}</div><p>{note}</p></div></section>
               ))}
             </div>
             <div className="ranking-grid"><RankedList title="부적합 증상별 수량" items={rank("symptom")} total={quantity} onViewRaw={viewRaw} /><RankedList title="제품군별 수량" items={rank("productFamily")} total={quantity} onViewRaw={viewRaw} /></div>

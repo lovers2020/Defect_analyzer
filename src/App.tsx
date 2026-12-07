@@ -10,7 +10,7 @@ import { Dashboard } from "@/src/components/Dashboard";
 import { emptyFilters, matchesFilters, matchesRawSearch } from "@/src/lib/search";
 import { getLotRates } from "@/src/lib/lotRates";
 import { getFamilyDetails } from "@/src/lib/familyDetails";
-import { defaultWorkbook, workbookEndpoint } from "@/src/lib/workbook";
+import { defaultWorkbook, workbookEndpoint, workbookType } from "@/src/lib/workbook";
 
 export default function App() {
   const [data, setData] = useState<DefectData[]>([]);
@@ -31,9 +31,17 @@ export default function App() {
     const loadDefaultData = async () => {
       setLoading(true);
       try {
+        let selectedWorkbook = defaultWorkbook;
         let response = await fetch(workbookEndpoint, { cache: "no-store" });
-        if (import.meta.env.DEV && (response.status === 404 || response.headers.get("content-type")?.includes("text/html"))) {
-          response = await fetch(defaultWorkbook.path);
+        if (import.meta.env.DEV && !response.headers.get("content-type")?.includes(workbookType)) {
+          const localConfig = await fetch("/local-workbooks/current.json", { cache: "no-store" });
+          if (localConfig.ok && localConfig.headers.get("content-type")?.includes("application/json")) {
+            const { name } = await localConfig.json();
+            if (typeof name === "string" && name.toLowerCase().endsWith(".xlsx")) {
+              selectedWorkbook = { name, path: `/local-workbooks/${encodeURIComponent(name)}` };
+            }
+          }
+          response = await fetch(selectedWorkbook.path);
         }
         if (cancelled) return;
         if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
@@ -44,7 +52,7 @@ export default function App() {
         if (cancelled) return;
         const filename = response.headers.get("x-workbook-filename");
         if (processExcelData(arrayBuffer)) {
-          setWorkbook(filename ? { path: workbookEndpoint, name: decodeURIComponent(filename) } : defaultWorkbook);
+          setWorkbook(filename ? { path: workbookEndpoint, name: decodeURIComponent(filename) } : selectedWorkbook);
         }
       } catch {
         if (!cancelled) setError("기본 파일을 불러오지 못했습니다. 새로고침해 주세요.");
@@ -58,7 +66,7 @@ export default function App() {
 
   const processExcelData = (arrayBuffer: ArrayBuffer) => {
     try {
-      const workbook = xlsx.read(arrayBuffer, { type: "array" });
+      const workbook = xlsx.read(arrayBuffer, { type: "array", sheetStubs: true });
       const firstSheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[firstSheetName];
 
@@ -105,6 +113,7 @@ export default function App() {
       );
       const recurrenceIndex = fieldIndex("2차재불량발생일");
       const completionIndex = fieldIndex("품질->제조(조치완료)");
+      const completedQuantityIndex = headers.findIndex((header) => /^(?:조치)?완료수량$/.test(String(header).replace(/\s+/g, "")));
       const numericMatrix = xlsx.utils.sheet_to_json<(string | number | null)[]>(worksheet, {
         header: 1, range: 6, raw: true, defval: null, blankrows: true,
       });
@@ -113,6 +122,16 @@ export default function App() {
         const b = right ?? 0;
         if (typeof a === typeof b) return a > b;
         return typeof a === "string";
+      };
+      const readCompletedQuantity = (rowIndex: number) => {
+        const cell = worksheet[xlsx.utils.encode_cell({ r: rowIndex, c: completedQuantityIndex })];
+        if (cell?.t === "e") return 0;
+        if (cell?.t !== "z" && String(cell?.v ?? "").trim()) return Number(cell.v) || 0;
+        // Some exports preserve the formula but leave its calculated value empty.
+        const formula = cell?.f?.replace(/[\s$]/g, "").match(/^IF\(([A-Z]+\d+)>([A-Z]+\d+),([A-Z]+\d+),""\)$/i);
+        if (!formula) return 0;
+        const [left, right, quantity] = formula.slice(1).map((address) => worksheet[address.toUpperCase()]?.v ?? null);
+        return excelGreaterThan(left, right) ? Number(quantity) || 0 : 0;
       };
 
       const recurrenceNote = /재\s*(?:불량|발생)|\d+\s*차\s*불량/;
@@ -150,7 +169,9 @@ export default function App() {
           );
           if (k) actionQty = row[k];
         }
-        if (completionDateColumn) {
+        if (completedQuantityIndex >= 0) {
+          actionQty = readCompletedQuantity(row.__rowNum__);
+        } else if (completionDateColumn) {
           const completionDate = String(row[completionDateColumn] ?? "").trim();
           const values = numericMatrix[row.__rowNum__ - 6];
           const completed = recurrenceIndex >= 0
@@ -238,7 +259,7 @@ export default function App() {
       setFilters({ ...emptyFilters });
       setRawQuery("");
       setDetailFamily("");
-      setCompletionAvailable(Boolean(completionDateColumn) || headers.some((header) => /조치\s*수량|Action/.test(String(header))));
+      setCompletionAvailable(completedQuantityIndex >= 0 || Boolean(completionDateColumn) || headers.some((header) => /조치\s*수량|Action/.test(String(header))));
       setError(null);
       return true;
     } catch (err: any) {
