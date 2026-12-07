@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { get, put } from "@vercel/blob";
 import { read, utils } from "xlsx";
-import { defaultWorkbook, workbookEndpoint, workbookLimit, workbookType } from "../src/lib/workbook.ts";
+import { defaultWorkbook, workbookEndpoint, workbookLimit, workbookType } from "../src/lib/workbook.js";
 
 const blobPath = "defect-analyzer/current-workbook";
 const cookieName = "defect_admin";
