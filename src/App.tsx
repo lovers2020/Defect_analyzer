@@ -10,11 +10,7 @@ import { Dashboard } from "@/src/components/Dashboard";
 import { emptyFilters, matchesFilters, matchesRawSearch } from "@/src/lib/search";
 import { getLotRates } from "@/src/lib/lotRates";
 import { getFamilyDetails } from "@/src/lib/familyDetails";
-
-const defaultWorkbook = {
-  path: "/sample-defects-2026-11-week4.xlsx",
-  name: "26년 11월4주차 공정부적합.xlsx",
-};
+import { defaultWorkbook, workbookEndpoint } from "@/src/lib/workbook";
 
 export default function App() {
   const [data, setData] = useState<DefectData[]>([]);
@@ -26,7 +22,7 @@ export default function App() {
   const [sheetName, setSheetName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [workbook, setWorkbook] = useState<typeof defaultWorkbook | null>(null);
   const [completionAvailable, setCompletionAvailable] = useState(false);
   const [rawQuery, setRawQuery] = useState("");
 
@@ -35,7 +31,10 @@ export default function App() {
     const loadDefaultData = async () => {
       setLoading(true);
       try {
-        const response = await fetch(defaultWorkbook.path);
+        let response = await fetch(workbookEndpoint, { cache: "no-store" });
+        if (import.meta.env.DEV && (response.status === 404 || response.headers.get("content-type")?.includes("text/html"))) {
+          response = await fetch(defaultWorkbook.path);
+        }
         if (cancelled) return;
         if (!response.ok || response.headers.get("content-type")?.includes("text/html")) {
           throw new Error("기본 파일을 불러오지 못했습니다.");
@@ -43,7 +42,10 @@ export default function App() {
 
         const arrayBuffer = await response.arrayBuffer();
         if (cancelled) return;
-        if (processExcelData(arrayBuffer)) setFileName(defaultWorkbook.name);
+        const filename = response.headers.get("x-workbook-filename");
+        if (processExcelData(arrayBuffer)) {
+          setWorkbook(filename ? { path: workbookEndpoint, name: decodeURIComponent(filename) } : defaultWorkbook);
+        }
       } catch {
         if (!cancelled) setError("기본 파일을 불러오지 못했습니다. 새로고침해 주세요.");
       } finally {
@@ -282,9 +284,9 @@ export default function App() {
   return (
     <Dashboard data={filteredData} totalRows={data.length} rawRows={filteredRawRows} columns={rawColumns}
       filters={filters} onFilters={changeFilters} families={families} models={models}
-      activeTab={activeTab} onTab={setActiveTab} fileName={fileName} sheetName={sheetName}
+      activeTab={activeTab} onTab={setActiveTab} fileName={workbook?.name ?? null} sheetName={sheetName}
       detailFamily={detailFamily} onDetailFamily={setDetailFamily}
       loading={loading} error={error} completionAvailable={completionAvailable}
-      workbook={defaultWorkbook} onExport={exportResults} rawQuery={rawQuery} onRawQuery={setRawQuery} />
+      workbook={workbook} onExport={exportResults} rawQuery={rawQuery} onRawQuery={setRawQuery} />
   );
 }

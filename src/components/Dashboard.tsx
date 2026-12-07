@@ -24,7 +24,7 @@ type Props = {
   loading: boolean;
   error: string | null;
   completionAvailable: boolean;
-  workbook: { path: string; name: string };
+  workbook: { path: string; name: string } | null;
   onExport: () => void;
   rawQuery: string;
   onRawQuery: (query: string) => void;
@@ -46,7 +46,8 @@ export function Dashboard(props: Props) {
       <header className="dashboard-header">
         <a href="#" className="dashboard-brand" aria-label="DefectAnalyzer 홈"><BarChart3 size={30} strokeWidth={3} /><strong>DefectAnalyzer</strong><span>불량 분석</span></a>
         <div className="header-actions">
-          <a className="design-button primary" href={props.workbook.path} download={props.workbook.name}><Download size={17} aria-hidden="true" />파일 다운로드</a>
+          <a className="design-button outline" href="/admin">관리자</a>
+          {props.workbook && <a className="design-button primary" href={props.workbook.path} download={props.workbook.name}><Download size={17} aria-hidden="true" />파일 다운로드</a>}
         </div>
       </header>
       <main className="dashboard-main">
